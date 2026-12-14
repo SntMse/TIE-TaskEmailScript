@@ -3,7 +3,7 @@
  * スプレッドシートのタスク一覧を読み取り、優先度順に並び替えて
  * 出退勤時の報告メールをGmailの下書きとして自動生成します。
  *
- * v2.3 (2026/12/14 署名の自由記述化・name/role分離・宛名カスタム・配列宛先対応)
+ * v2.5 (2026/12/14 予定作業時間があるタスクのみ太字・状態背景色を適用)
  */
 
 /**
@@ -98,15 +98,40 @@ function generateTaskHtml(isEnd) {
   // 優先度順にソート（1 → 2 → ... → 数字なし）
   tasks.sort((a, b) => parsePriority(a.priority) - parsePriority(b.priority));
 
+  // 状態ごとの背景色定義（予定作業時間があるタスクのみ適用）
+  const stateColors = {
+    '完了': '#e6cff2',
+    '未着手': '#ffcfc9',
+    '作成・校正中': '#ffe5a0',
+    '連絡待ち': '#bfe1f6'
+  };
+
   let taskHtml = '<ol style="font-family: Arial, sans-serif; font-size: 10pt; color: #222;">';
 
   tasks.forEach((t) => {
-    let state = t.state ? `[${t.state}] ` : '';
-    let project = t.project ? `<b>${String(t.project).replace(/\r?\n/g, ' ')}</b>` : '';
-    let requester = t.requester ? ` （${t.requester}さん）` : '';
-
     let planned = formatHours(t.plannedTime);
     let actual = formatHours(t.actualTime);
+    let hasPlannedTime = Number(planned) > 0;
+
+    // 状態表示（予定作業時間があり、色が定義されている場合のみ背景色を付与）
+    let state = '';
+    if (t.state) {
+      let stateText = `[${t.state}]`;
+      if (hasPlannedTime && stateColors[t.state]) {
+        state = `<span style="background-color: ${stateColors[t.state]}; padding: 1px 4px; border-radius: 3px;">${stateText}</span> `;
+      } else {
+        state = `${stateText} `;
+      }
+    }
+
+    // プロジェクト名（予定作業時間がある場合のみボールド）
+    let projectText = t.project ? String(t.project).replace(/\r?\n/g, ' ') : '';
+    let project = projectText
+      ? (hasPlannedTime ? `<b>${projectText}</b>` : projectText)
+      : '';
+
+    let requester = t.requester ? ` （${t.requester}さん）` : '';
+
     let timeText = isEnd
       ? `（${planned}時間予定→${actual}時間）`
       : `（${planned}時間予定）`;
@@ -186,7 +211,6 @@ function createTaskReportDraft_Start() {
       ${taskHtml}
 
       <p>以上になります。</p>
-      <br>
   `;
 
   createDraftEmail("出勤時", bodyContent, false);
@@ -211,7 +235,6 @@ function createTaskReportDraft_End() {
 
       <p>次回の勤務は◯月◯日です。</p>
       <p>以上になります。<br>お疲れ様でした。</p>
-      <br>
   `;
 
   createDraftEmail("退勤時", bodyContent, true);
