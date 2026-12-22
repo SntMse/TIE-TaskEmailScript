@@ -3,7 +3,7 @@
  * スプレッドシートのタスク一覧を読み取り、優先度順に並び替えて
  * 出退勤時の報告メールをGmailの下書きとして自動生成します。
  *
- * v2.6 (2026/12/14 予定作業時間・実作業時間のどちらかが0以外のタスクに太字・状態背景色を適用)
+ * v2.7 (2026/12/22 優先度・予定作業時間・実作業時間のいずれかが入力されたタスクのみ抽出)
  */
 
 /**
@@ -15,6 +15,14 @@ function onOpen() {
     .addItem('出勤時（予定報告）', 'createTaskReportDraft_Start')
     .addItem('退勤時（実績報告）', 'createTaskReportDraft_End')
     .addToUi();
+}
+
+/**
+ * セルに値が入っているかを判定する（空欄・空白・改行のみはfalse）
+ */
+function hasValue(val) {
+  if (val === null || val === undefined) return false;
+  return String(val).trim() !== '';
 }
 
 /**
@@ -85,15 +93,24 @@ function generateTaskHtml(isEnd) {
     if (!row[colProject] && !row[colDetail]) continue;
     if (!isEnd && colState !== -1 && row[colState] === '完了') continue;
 
+    let priority = colYusen !== -1 ? row[colYusen] : '';
+    let plannedTime = colPlannedTime !== -1 ? row[colPlannedTime] : '';
+    let actualTime = colActualTime !== -1 ? row[colActualTime] : '';
+
+    // 優先度・予定作業時間・実作業時間のいずれかが入力されているもののみ抽出
+    if (!hasValue(priority) && !hasValue(plannedTime) && !hasValue(actualTime)) continue;
+
     tasks.push({
-      priority: colYusen !== -1 ? row[colYusen] : '',
+      priority: priority,
       project: row[colProject],
       requester: colRequester !== -1 ? row[colRequester] : '',
       state: colState !== -1 ? row[colState] : '',
-      plannedTime: colPlannedTime !== -1 ? row[colPlannedTime] : '',
-      actualTime: colActualTime !== -1 ? row[colActualTime] : ''
+      plannedTime: plannedTime,
+      actualTime: actualTime
     });
   }
+
+  if (tasks.length === 0) return '';
 
   // 優先度順にソート（1 → 2 → ... → 数字なし）
   tasks.sort((a, b) => parsePriority(a.priority) - parsePriority(b.priority));
